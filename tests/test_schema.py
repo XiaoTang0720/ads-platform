@@ -103,8 +103,13 @@ def test_hierarchy_and_defaults(session, ad_with_keyword):
     assert session.get(Ad, ad.id).status.value == "ENABLED"
     assert session.get(Keyword, keyword.id).is_negative is False
 
-    # CTR = clicks / impressions, computed in SQL.
-    ctr = session.scalar(select(func.sum(DailyMetrics.clicks) * 1.0 / func.sum(DailyMetrics.impressions)))
+    # CTR = clicks / impressions, computed in SQL. Only this test's own ad: the table may
+    # already hold synthetic data, which would change a whole-table average.
+    ctr = session.scalar(
+        select(func.sum(DailyMetrics.clicks) * 1.0 / func.sum(DailyMetrics.impressions)).where(
+            DailyMetrics.ad_id == ad.id
+        )
+    )
     assert float(ctr) == pytest.approx(0.02)
 
 
