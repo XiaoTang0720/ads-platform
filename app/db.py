@@ -1,5 +1,8 @@
+from collections.abc import Iterator
+from functools import lru_cache
+
 from sqlalchemy import MetaData, create_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import database_url
 
@@ -25,5 +28,20 @@ def get_engine():
     return create_engine(database_url())
 
 
+@lru_cache
 def get_sessionmaker():
+    """One sessionmaker, and so one engine and one connection pool, for the whole app.
+
+    Without the cache, every request would build a new pool.
+    """
     return sessionmaker(bind=get_engine())
+
+
+def get_session() -> Iterator[Session]:
+    """FastAPI dependency: one Session per request.
+
+    `yield` hands the session to the route. When the response is done, FastAPI resumes
+    this function after the yield, and the `with` block closes the session.
+    """
+    with get_sessionmaker()() as session:
+        yield session
