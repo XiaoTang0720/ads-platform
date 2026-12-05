@@ -7,11 +7,10 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine, func, inspect, select
-from sqlalchemy.exc import IntegrityError, OperationalError
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
-from app.config import database_url
+# The `session` fixture lives in tests/conftest.py, so other test files can use it too.
 from app.models import (
     Ad,
     AdGroup,
@@ -22,38 +21,6 @@ from app.models import (
     MatchType,
     TargetingType,
 )
-
-
-@pytest.fixture
-def session():
-    engine = create_engine(database_url_or_skip())
-    try:
-        connection = engine.connect()
-    except OperationalError as exc:
-        engine.dispose()
-        pytest.skip(f"database not reachable (docker compose up -d?): {type(exc).__name__}")
-    # Begin first: inspect() or any query would auto-begin a transaction, and a second begin() fails.
-    transaction = connection.begin()
-    if not inspect(connection).has_table("daily_metrics"):
-        transaction.rollback()
-        connection.close()
-        engine.dispose()
-        pytest.skip("tables missing: run `alembic upgrade head` first")
-    # create_savepoint: when a test hits an IntegrityError, only the savepoint rolls back,
-    # not the outer transaction we use for cleanup.
-    db = Session(bind=connection, join_transaction_mode="create_savepoint")
-    yield db
-    db.close()
-    transaction.rollback()
-    connection.close()
-    engine.dispose()
-
-
-def database_url_or_skip():
-    try:
-        return database_url()
-    except KeyError:
-        pytest.skip("POSTGRES_PASSWORD is not set (create .env from .env.example)")
 
 
 @pytest.fixture
